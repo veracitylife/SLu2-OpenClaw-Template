@@ -1,7 +1,9 @@
-﻿const express = require('express');
+const express = require('express');
+const http = require('http');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { WebSocketServer } = require('ws');
 
 const app = express();
 app.use(express.json());
@@ -46,5 +48,43 @@ app.get('/api/agents', (req, res) => {
   }
 });
 
+// --- WebSocket relay: chat UI <-> subscriber agent container ---
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+// Simple in-memory registry of agent upstream connections.
+// Each agent container exposes ws://openclaw-<id>:8788 (internal slu2-agents network).
+const AGENT_WS_PORT = process.env.AGENT_WS_PORT || 8788;
+
+function agentUrl(agentId) {
+  return `ws://openclaw-${agentId}:${AGENT_WS_PORT}`;
+}
+
+wss.on('connection', (client, req) => {
+  const match = req.url.match(/^\/ws\/([\w-]+)$/);
+  if (!match) { client.close(4000, 'Bad path'); return; }
+  const agentId = match[1];
+
+  let upstream;
+  try {
+    const WebSocket = require('ws');
+    upstream = new WebSocket(agentUrl(agentId));
+  } catch (err) {
+    client.close(1011, 'Upstream connect failed'); return;
+  }
+
+  upstream.on('open', () => console.log(`[ws-relay] ${agentId} upstream connected`));
+  upstream.on('message', (data) => { if (client.readyState === 1) client.send(data.toString()); });
+  upstream.on('error', (err) => {
+    console.error(`[ws-relay] ${agentId} upstream error:`, err.message);
+    if (client.readyState === 1) client.send(JSON.stringify({ role: 'agent', content: 'Agent unreachable. Is the container running?' }));
+  });
+  upstream.on('close', () => { if (client.readyState === 1) client.close(); });
+
+  client.on('message', (data) => { if (upstream.readyState === 1) upstream.send(data.toString()); });
+  client.on('close', () => upstream.close());
+  client.on('error', () => upstream.close());
+});
+
 const PORT = process.env.DASHBOARD_PORT || 3001;
-app.listen(PORT, () => console.log(`SLU2 Dashboard API running on port ${PORT}`));
+server.listen(PORT, () => console.log(`SLU2 Dashboard API + WS relay running on port ${PORT}`));

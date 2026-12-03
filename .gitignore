@@ -1,0 +1,8 @@
+# SLU2 OpenClaw template
+node_modules/
+.env
+*.pid
+volumes/
+relay-key.json
+*.bak
+__pycache__/

@@ -1,0 +1,7 @@
+# Recommended .gitignore for D:\SLu2-OpenClaw-Template
+
+node_modules/
+volumes/
+.env
+*.pid
+*.log

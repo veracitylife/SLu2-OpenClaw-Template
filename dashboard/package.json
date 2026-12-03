@@ -1,0 +1,13 @@
+{
+  "name": "slu2-openclaw-dashboard",
+  "version": "1.0.0",
+  "description": "Dashboard API and WebSocket relay for SLU2 OpenClaw agents",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.14.0"
+  }
+}

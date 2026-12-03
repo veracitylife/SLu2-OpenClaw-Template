@@ -11,9 +11,16 @@ app.use(express.json());
 // Serve static chat UI
 app.use('/chat', express.static(path.join(__dirname, '..', 'chat-ui')));
 
+// Health endpoint for smoke-test and monitoring
+app.get('/health', (req, res) => res.json({ ok: true, service: 'dashboard' }));
+
+// Agent ids are constrained to word chars and dashes everywhere
+const validId = (id) => /^[\w-]+$/.test(id);
+
 // Get agent status
 app.get('/api/agent/:id/status', (req, res) => {
   const { id } = req.params;
+  if (!validId(id)) return res.status(400).json({ error: 'Invalid agent id' });
   try {
     const output = execSync(`docker inspect --format='{{.State.Status}}' openclaw-${id}`, { encoding: 'utf8' }).trim();
     res.json({ agentId: id, status: output });
@@ -25,6 +32,7 @@ app.get('/api/agent/:id/status', (req, res) => {
 // Get agent relay key (masked)
 app.get('/api/agent/:id/key', (req, res) => {
   const { id } = req.params;
+  if (!validId(id)) return res.status(400).json({ error: 'Invalid agent id' });
   const keyPath = path.join(__dirname, '..', 'volumes', id, 'relay-key.json');
   if (!fs.existsSync(keyPath)) {
     return res.status(404).json({ error: 'No relay key registered' });

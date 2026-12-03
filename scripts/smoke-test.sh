@@ -9,20 +9,20 @@ fi
 
 API="http://127.0.0.1:${PORT:-3000}"
 DASH="http://127.0.0.1:${DASHBOARD_PORT:-3001}"
-TOKEN="${INTERNAL_API_TOKEN:-change-me-bearer-token}"
+TOKEN="${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN not set}"
 
 fail() { echo "FAIL: $1"; exit 1; }
 
-# 1. Services listening (any HTTP response proves it is up)
-curl -s -o /dev/null "$API/" || fail "provisioning API not reachable at $API"
-curl -s -o /dev/null "$DASH/" || fail "dashboard API not reachable at $DASH"
-echo "OK: both APIs reachable"
+# 1. Health endpoints (explicit, not just any HTTP response)
+curl -sf "$API/health" | grep -q '"ok":true' || fail "provisioning API /health not healthy at $API"
+curl -sf "$DASH/health" | grep -q '"ok":true' || fail "dashboard /health not healthy at $DASH"
+echo "OK: both /health endpoints healthy"
 
 # 2. Dashboard agent list (fresh install returns [])
 AGENTS=$(curl -s "$DASH/api/agents")
 echo "OK: /api/agents -> $AGENTS"
 
-# 3. Unauthenticated request must be rejected
+# 3. Unauthenticated request must be rejected with 401
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/provision-agent" -H 'Content-Type: application/json' -d '{"customerId":"cus_smoketest"}')
 [ "$CODE" = "401" ] || fail "provision-agent accepted an unauthenticated call (got $CODE)"
 echo "OK: auth enforced (401 without Bearer token)"

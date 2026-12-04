@@ -1,0 +1,22 @@
+[Unit]
+Description=SLU2 protected user dashboard (OpenClaw)
+After=network-online.target docker.service slu2-provision.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/home/brewuser
+Environment=BIND=100.116.72.58
+Environment=PORT=8790
+Environment=PROVISION_URL=http://100.116.72.58:8787
+Environment=PROVISION_TOKEN_FILE=/home/brewuser/.openclaw/provision-token
+Environment=DASHBOARD_PASSWORD_FILE=/home/brewuser/.openclaw/slu2-dashboard/password
+Environment=SESSION_SECRET_FILE=/home/brewuser/.openclaw/slu2-dashboard/session-secret
+ExecStart=/usr/bin/node /home/brewuser/.openclaw/slu2-dashboard/server.js
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/brewuser/.openclaw/slu2-dashboard/dashboard.log
+StandardError=append:/home/brewuser/.openclaw/slu2-dashboard/dashboard.log
+
+[Install]
+WantedBy=default.target

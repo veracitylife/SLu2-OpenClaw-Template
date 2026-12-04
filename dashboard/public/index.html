@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SLU2 Agent Dashboard</title>
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--line:#334155;--fg:#e2e8f0;--mut:#94a3b8;--acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+.hidden{display:none!important}
+a{color:var(--acc)}
+button{font:inherit;cursor:pointer;border:none;border-radius:8px;padding:.55rem 1rem;background:var(--acc);color:#fff}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+button.danger{background:var(--err)}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,textarea,select{font:inherit;background:#0b1220;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:.55rem .7rem;width:100%}
+textarea{min-height:140px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+label{display:block;font-size:.8rem;color:var(--mut);margin:.6rem 0 .25rem}
+#login{max-width:380px;margin:12vh auto;padding:2rem;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#login h1{margin:0 0 .25rem;font-size:1.25rem}
+#login p{margin:0 0 1rem;color:var(--mut);font-size:.85rem}
+#app{display:flex;min-height:100vh}
+aside{width:320px;border-right:1px solid var(--line);padding:1rem;display:flex;flex-direction:column;gap:.75rem;background:#0b1220}
+main{flex:1;padding:1.25rem;max-width:1020px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem;margin-bottom:1rem}
+.card h2{margin:0 0 .5rem;font-size:1rem;display:flex;align-items:center;gap:.5rem}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.mut{color:var(--mut);font-size:.85rem}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;word-break:break-all}
+.badge{font-size:.7rem;padding:.15rem .5rem;border-radius:999px;background:#0b1220;border:1px solid var(--line);color:var(--mut)}
+.badge.ok{color:var(--ok);border-color:#14532d}
+.badge.err{color:var(--err);border-color:#7f1d1d}
+.badge.warn{color:var(--warn);border-color:#78350f}
+ul.agents{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem;overflow:auto;max-height:45vh}
+ul.agents li{padding:.55rem .7rem;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:.85rem}
+ul.agents li.sel{border-color:var(--acc);background:#111c33}
+pre.qr{background:#fff;color:#000;padding:.5rem;border-radius:8px;overflow:auto;font-size:.5rem;line-height:1;max-height:420px}
+#toast{position:fixed;right:1rem;bottom:1rem;display:flex;flex-direction:column;gap:.4rem;z-index:50}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);padding:.6rem .9rem;border-radius:8px;font-size:.85rem;max-width:460px;word-break:break-word}
+.toast.err{border-left-color:var(--err)}
+.toast.ok{border-left-color:var(--ok)}
+#chatlog{height:280px;overflow:auto;background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:.75rem;display:flex;flex-direction:column;gap:.5rem}
+.m{max-width:80%;padding:.5rem .75rem;border-radius:10px;font-size:.9rem;white-space:pre-wrap}
+.m.user{align-self:flex-end;background:var(--acc);color:#fff}
+.m.agent{align-self:flex-start;background:#111c33;border:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:.25rem .75rem;font-size:.85rem}
+.kv div:nth-child(odd){color:var(--mut)}
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <h1>SLU2 Agent Dashboard</h1>
+  <p>Protected operator access. Sign in to manage subscriber agents.</p>
+  <form id="loginForm">
+    <label for="pw">Operator password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <div style="height:.75rem"></div>
+    <button type="submit" style="width:100%">Sign in</button>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <aside>
+    <div class="row"><strong>Agents</strong><span class="sp"></span>
+      <button class="ghost" id="refreshBtn" title="Refresh">Refresh</button>
+      <button class="ghost" id="logoutBtn">Sign out</button>
+    </div>
+    <ul class="agents" id="agentList"></ul>
+    <div class="card" style="margin:0">
+      <h2>Provision agent</h2>
+      <label for="newCustomer">Customer id</label>
+      <input id="newCustomer" placeholder="cus_...">
+      <label for="newPlan">Plan</label>
+      <select id="newPlan"><option>standard</option><option>pro</option><option>trial</option></select>
+      <div style="height:.6rem"></div>
+      <button id="provisionBtn" style="width:100%">Provision</button>
+    </div>
+  </aside>
+
+  <main>
+    <div id="empty" class="card"><span class="mut">Select an agent to manage it, or provision a new one.</span></div>
+
+    <div id="detail" class="hidden">
+      <div class="card">
+        <h2>Status <span class="sp"></span><span class="badge" id="stateBadge">-</span></h2>
+        <div class="kv" id="statusKv"></div>
+        <div style="height:.6rem"></div>
+        <div class="row">
+          <button class="ghost" id="reloadBtn">Restart</button>
+          <span class="sp"></span>
+          <button class="danger" id="destroyBtn">Destroy agent</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>SOUL.md</h2>
+        <textarea id="soul" spellcheck="false" placeholder="Agent personality and standing instructions..."></textarea>
+        <div style="height:.6rem"></div>
+        <div class="row"><button id="soulSave">Save SOUL.md</button><button class="ghost" id="soulLoad">Reload</button><span class="mut" id="soulMeta"></span></div>
+      </div>
+
+      <div class="card">
+        <h2>Gateway and model</h2>
+        <div class="row">
+          <div style="flex:1"><label for="gPort">Gateway port</label><input id="gPort" placeholder="18789"></div>
+          <div style="flex:1"><label for="gBind">Bind</label><input id="gBind" placeholder="lan"></div>
+        </div>
+        <label for="gModel">Primary model</label>
+        <input id="gModel" placeholder="provider/model">
+        <label for="gFallbacks">Fallbacks (comma separated)</label>
+        <input id="gFallbacks" placeholder="provider/model-a, provider/model-b">
+        <label for="gPublic">Public URL</label>
+        <input id="gPublic" placeholder="https://...">
+        <div style="height:.6rem"></div>
+        <button id="gwSave">Save gateway</button>
+      </div>
+
+      <div class="card">
+        <h2>Tokens</h2>
+        <p class="mut">Rotate the agent's gateway token or relay key. New values are shown once and written to the agent volume.</p>
+        <div class="row">
+          <button class="ghost" data-rotate="gateway">Rotate gateway</button>
+          <button class="ghost" data-rotate="relay">Rotate relay</button>
+          <button class="ghost" data-rotate="both">Rotate both</button>
+        </div>
+        <div id="tokenOut" class="mono" style="margin-top:.6rem"></div>
+      </div>
+
+      <div class="card">
+        <h2>Channels</h2>
+        <div id="chanList" class="mut">No channels connected.</div>
+        <hr style="border:none;border-top:1px solid var(--line);margin:.9rem 0">
+        <div class="row" style="align-items:flex-start">
+          <div style="flex:1"><label for="tgToken">Telegram bot token</label><input id="tgToken" placeholder="123456:ABC..."><div style="height:.5rem"></div><button class="ghost" id="tgBtn">Connect Telegram</button></div>
+          <div style="flex:1"><label for="slBot">Slack bot token</label><input id="slBot" placeholder="xoxb-..."><label for="slApp">Slack app token</label><input id="slApp" placeholder="xapp-..."><div style="height:.5rem"></div><button class="ghost" id="slBtn">Connect Slack</button></div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--line);margin:.9rem 0">
+        <div class="row"><button class="ghost" id="waBtn">Start WhatsApp pairing</button><button class="ghost" id="waRefresh">Refresh QR</button><span class="mut" id="waState"></span></div>
+        <pre class="qr hidden" id="waQr"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Chat</h2>
+        <div id="chatlog"></div>
+        <div style="height:.6rem"></div>
+        <div class="row"><input id="chatIn" placeholder="Message the agent..."><button id="chatSend">Send</button></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let current = null;
+
+function toast(msg, kind) {
+  const d = document.createElement('div');
+  d.className = 'toast ' + (kind || '');
+  d.textContent = msg;
+  $('toast').appendChild(d);
+  setTimeout(() => d.remove(), kind === 'err' ? 9000 : 5000);
+}
+
+async function api(path, method, body) {
+  const opts = { method: method || 'GET', credentials: 'same-origin', headers: {} };
+  if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  const text = await r.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { raw: text }; }
+  if (!r.ok) throw Object.assign(new Error(data.error || ('HTTP ' + r.status)), { status: r.status, data: data });
+  return data;
+}
+
+/* ---------------------------------------------------------------- session */
+
+async function boot() {
+  try { await api('/api/session'); showApp(); } catch (e) { showLogin(); }
+}
+function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function showApp() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); loadAgents(); }
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { await api('/login', 'POST', { password: $('pw').value }); $('pw').value = ''; showApp(); }
+  catch (err) { toast(err.status === 401 ? 'Wrong password' : ('Sign in failed: ' + err.message), 'err'); }
+});
+$('logoutBtn').addEventListener('click', async () => { try { await api('/logout', 'POST', {}); } catch (e) {} showLogin(); });
+$('refreshBtn').addEventListener('click', loadAgents);
+
+/* ----------------------------------------------------------------- agents */
+
+async function loadAgents() {
+  let list = [];
+  try { const r = await api('/api/agents'); list = (r.agents || []); }
+  catch (err) { if (err.status === 401) return showLogin(); toast('Could not load agents: ' + err.message, 'err'); return; }
+  const ul = $('agentList'); ul.innerHTML = '';
+  if (!list.length) { const li = document.createElement('li'); li.className = 'mut'; li.textContent = 'No agents yet.'; ul.appendChild(li); return; }
+  for (const a of list) {
+    const li = document.createElement('li');
+    li.dataset.id = a.agentId;
+    if (a.agentId === current) li.classList.add('sel');
+    const st = (a.state || '').toLowerCase();
+    li.innerHTML = '<strong>' + esc(a.agentId) + '</strong><br><span class="mut">' + esc(a.plan || '') + '</span> <span class="badge ' + (st === 'running' ? 'ok' : 'warn') + '">' + esc(a.state || '?') + '</span>';
+    li.addEventListener('click', () => selectAgent(a.agentId));
+    ul.appendChild(li);
+  }
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+async function selectAgent(id) {
+  current = id;
+  $('empty').classList.add('hidden');
+  $('detail').classList.remove('hidden');
+  [...$('agentList').children].forEach((li) => li.classList.toggle('sel', li.dataset.id === id));
+  $('chatlog').innerHTML = '';
+  await Promise.all([loadStatus(id), loadSoul(id), loadChannels(id)]);
+}
+
+async function loadStatus(id) {
+  try {
+    const s = await api('/api/agent/' + encodeURIComponent(id));
+    const st = (s.state || '').toLowerCase();
+    $('stateBadge').textContent = s.state || '?';
+    $('stateBadge').className = 'badge ' + (st === 'running' ? 'ok' : (st === 'absent' ? 'err' : 'warn'));
+    const md = s.model || {};
+    $('statusKv').innerHTML = [
+      ['Agent id', s.agentId], ['Image', s.image], ['Digest', s.imageDigest || '(not pulled)'],
+      ['Gateway', (s.gatewayBind || '?') + ':' + (s.gatewayPort || '?')],
+      ['Model', (md.primary || s.model || '-')],
+      ['SOUL.md', s.hasSoul ? 'present' : 'missing']
+    ].map((r) => '<div>' + esc(r[0]) + '</div><div class="mono">' + esc(r[1]) + '</div>').join('');
+    $('gPort').value = s.gatewayPort || '';
+    $('gBind').value = s.gatewayBind || '';
+    const m = s.model || {};
+    $('gModel').value = (typeof m === 'string' ? m : (m.primary || '')) || '';
+    $('gFallbacks').value = (m && m.fallbacks ? m.fallbacks.join(', ') : '');
+  } catch (err) { toast('Status failed: ' + err.message, 'err'); }
+}
+
+async function loadSoul(id) {
+  try { const r = await api('/api/agent/' + encodeURIComponent(id) + '/soul'); $('soul').value = r.soul || ''; $('soulMeta').textContent = (r.soul || '').length + ' chars'; }
+  catch (err) { if (err.status === 404) { $('soul').value = ''; $('soulMeta').textContent = 'no SOUL.md yet'; } else toast('SOUL load failed: ' + err.message, 'err'); }
+}
+
+$('soulSave').addEventListener('click', async () => {
+  if (!current) return;
+  try { const r = await api('/api/agent/' + encodeURIComponent(current) + '/soul', 'POST', { soul: $('soul').value }); toast('SOUL.md saved (' + r.bytes + ' bytes)', 'ok'); loadStatus(current); }
+  catch (err) { toast('SOUL save failed: ' + err.message, 'err'); }
+});
+$('soulLoad').addEventListener('click', () => current && loadSoul(current));
+
+$('gwSave').addEventListener('click', async () => {
+  if (!current) return;
+  const body = {};
+  if ($('gPort').value) body.port = parseInt($('gPort').value, 10);
+  if ($('gBind').value) body.bind = $('gBind').value;
+  if ($('gModel').value) body.model = $('gModel').value;
+  if ($('gFallbacks').value) body.fallbacks = $('gFallbacks').value.split(',').map((s) => s.trim()).filter(Boolean);
+  if ($('gPublic').value) body.publicUrl = $('gPublic').value;
+  try { await api('/api/agent/' + encodeURIComponent(current) + '/gateway', 'POST', body); toast('Gateway updated and agent restarted', 'ok'); loadStatus(current); }
+  catch (err) { toast('Gateway update failed: ' + err.message, 'err'); }
+});
+
+$('reloadBtn').addEventListener('click', async () => {
+  if (!current) return;
+  try { await api('/api/agent/' + encodeURIComponent(current) + '/reload', 'POST', {}); toast('Agent restarted', 'ok'); setTimeout(() => loadStatus(current), 1500); }
+  catch (err) { toast('Restart failed: ' + err.message, 'err'); }
+});
+$('destroyBtn').addEventListener('click', async () => {
+  if (!current) return;
+  if (!confirm('Destroy agent ' + current + '? This removes the container and its data.')) return;
+  try { await api('/api/agents/destroy', 'POST', { customerId: current }); toast('Agent destroyed', 'ok'); current = null; $('detail').classList.add('hidden'); $('empty').classList.remove('hidden'); loadAgents(); }
+  catch (err) { toast('Destroy failed: ' + err.message, 'err'); }
+});
+
+$('provisionBtn').addEventListener('click', async () => {
+  const customerId = $('newCustomer').value.trim();
+  if (!customerId) return toast('Enter a customer id', 'err');
+  $('provisionBtn').disabled = true;
+  try {
+    const r = await api('/api/agents/provision', 'POST', { customerId: customerId, plan: $('newPlan').value });
+    toast('Provisioned ' + r.agentId + ' (' + r.status + ')', 'ok');
+    $('newCustomer').value = '';
+    await loadAgents();
+    selectAgent(r.agentId);
+  } catch (err) { toast('Provision failed: ' + err.message, 'err'); }
+  finally { $('provisionBtn').disabled = false; }
+});
+
+/* ----------------------------------------------------------------- tokens */
+
+document.querySelectorAll('[data-rotate]').forEach((b) => b.addEventListener('click', async () => {
+  if (!current) return;
+  try {
+    const r = await api('/api/agent/' + encodeURIComponent(current) + '/tokens', 'POST', { rotate: b.dataset.rotate });
+    const lines = [];
+    if (r.gatewayToken) lines.push('gateway: ' + r.gatewayToken);
+    if (r.relayKey) lines.push('relay: ' + r.relayKey);
+    $('tokenOut').textContent = lines.join('\n');
+    toast('Rotated ' + r.rotated + ' (shown once)', 'ok');
+  } catch (err) { toast('Rotate failed: ' + err.message, 'err'); }
+}));
+
+/* --------------------------------------------------------------- channels */
+
+async function loadChannels(id) {
+  try {
+    const r = await api('/api/agent/' + encodeURIComponent(id) + '/channels');
+    const chans = r.channels || {};
+    const keys = Object.keys(chans);
+    $('chanList').innerHTML = keys.length
+      ? keys.map((k) => '<div class="row"><span class="badge ok">' + esc(k) + '</span><span class="mut">' + esc(chans[k].connectedAt || '') + (chans[k].pairing ? ' (pairing)' : '') + '</span><span class="sp"></span><button class="ghost" data-rm="' + esc(k) + '">Remove</button></div>').join('')
+      : 'No channels connected.';
+    $('chanList').querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => {
+      try { await api('/api/agent/' + encodeURIComponent(current) + '/channels/' + encodeURIComponent(b.dataset.rm) + '/remove', 'POST', {}); toast('Removed ' + b.dataset.rm, 'ok'); loadChannels(current); }
+      catch (err) { toast('Remove failed: ' + err.message, 'err'); }
+    }));
+  } catch (err) { $('chanList').textContent = 'Could not load channels: ' + err.message; }
+}
+
+$('tgBtn').addEventListener('click', async () => {
+  if (!current) return;
+  const token = $('tgToken').value.trim();
+  if (!token) return toast('Enter the Telegram bot token', 'err');
+  try { await api('/api/agent/' + encodeURIComponent(current) + '/channels/telegram', 'POST', { token: token }); $('tgToken').value = ''; toast('Telegram connected', 'ok'); loadChannels(current); }
+  catch (err) { toast('Telegram failed: ' + err.message, 'err'); }
+});
+$('slBtn').addEventListener('click', async () => {
+  if (!current) return;
+  const botToken = $('slBot').value.trim();
+  const appToken = $('slApp').value.trim();
+  if (!botToken) return toast('Enter the Slack bot token', 'err');
+  try { await api('/api/agent/' + encodeURIComponent(current) + '/channels/slack', 'POST', { botToken: botToken, appToken: appToken || undefined }); $('slBot').value = ''; $('slApp').value = ''; toast('Slack connected', 'ok'); loadChannels(current); }
+  catch (err) { toast('Slack failed: ' + err.message, 'err'); }
+});
+$('waBtn').addEventListener('click', async () => {
+  if (!current) return;
+  try { const r = await api('/api/agent/' + encodeURIComponent(current) + '/channels/whatsapp', 'POST', {}); $('waState').textContent = r.detail || 'pairing started'; toast('WhatsApp pairing started', 'ok'); setTimeout(() => $('waRefresh').click(), 4000); }
+  catch (err) { toast('WhatsApp pairing failed: ' + err.message, 'err'); }
+});
+$('waRefresh').addEventListener('click', async () => {
+  if (!current) return;
+  try {
+    const r = await api('/api/agent/' + encodeURIComponent(current) + '/channels/whatsapp/qr');
+    if (r.paired) { $('waQr').classList.add('hidden'); $('waState').textContent = 'WhatsApp paired.'; toast('WhatsApp paired', 'ok'); loadChannels(current); return; }
+    if (r.hasQr) { $('waQr').classList.remove('hidden'); $('waQr').textContent = r.qr; $('waState').textContent = 'Scan the QR in WhatsApp > Linked devices.'; }
+    else { $('waQr').classList.add('hidden'); $('waState').textContent = r.raw || 'Waiting for QR...'; }
+  } catch (err) { toast('QR fetch failed: ' + err.message, 'err'); }
+});
+
+/* ------------------------------------------------------------------- chat */
+
+function addMsg(role, text) {
+  const d = document.createElement('div');
+  d.className = 'm ' + (role === 'user' ? 'user' : 'agent');
+  d.textContent = text;
+  $('chatlog').appendChild(d);
+  $('chatlog').scrollTop = $('chatlog').scrollHeight;
+}
+
+async function sendChat() {
+  if (!current) return;
+  const text = $('chatIn').value.trim();
+  if (!text) return;
+  $('chatIn').value = '';
+  addMsg('user', text);
+  $('chatSend').disabled = true;
+  addMsg('agent', '...');
+  const pending = $('chatlog').lastChild;
+  try {
+    const r = await api('/api/agent/' + encodeURIComponent(current) + '/chat', 'POST', { message: text });
+    const reply = (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || r.reply || '(empty reply)';
+    pending.textContent = reply;
+  } catch (err) { pending.textContent = 'Error: ' + err.message; }
+  finally { $('chatSend').disabled = false; }
+}
+$('chatSend').addEventListener('click', sendChat);
+$('chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+
+boot();
+</script>
+</body>
+</html>

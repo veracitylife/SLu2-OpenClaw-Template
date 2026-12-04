@@ -13,15 +13,16 @@ USER root
 
 # --- Channel plugins the SLU2 plans expose --------------------------------
 # Telegram ships with OpenClaw. Slack and WhatsApp do not, and installing them
-# on first start would need network on the tenant's box. Stage them at build
-# time and let the entrypoint copy them into the tenant state directory.
+# on first start would need network on the tenant's box. Install them at build
+# time into a staging home; the entrypoint copies them into the tenant state
+# directory and onboarding enables them in config.
 ENV OPENCLAW_HOME=/opt/slu2-stage
 ENV HOME=/opt/slu2-stage
 RUN mkdir -p /opt/slu2-stage \
  && openclaw plugins install @openclaw/slack --accept-capabilities --force \
  && openclaw plugins install @openclaw/whatsapp --accept-capabilities --force \
  && mkdir -p /opt/slu2-plugins \
- && cp -a /opt/slu2-stage/.openclaw/plugins/. /opt/slu2-plugins/ \
+ && cp -a /opt/slu2-stage/.openclaw/npm /opt/slu2-plugins/npm \
  && rm -rf /opt/slu2-stage
 ENV OPENCLAW_HOME=/home/node
 ENV HOME=/home/node

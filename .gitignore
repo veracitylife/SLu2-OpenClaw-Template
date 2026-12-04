@@ -6,3 +6,6 @@ volumes/
 relay-key.json
 *.bak
 __pycache__/
+
+docker.tgz
+

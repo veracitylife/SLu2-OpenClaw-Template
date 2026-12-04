@@ -90,6 +90,25 @@ function applyGateway() {
   else warn('config patch failed: ' + r.out.slice(0, 300));
 }
 
+/* ------------------------------------------------------------------ plugins */
+
+// Enable the channel plugins baked into the image, when their files are present.
+function enableChannelPlugins() {
+  const base = path.join(STATE, 'npm', 'projects');
+  const want = [];
+  for (const id of ['slack', 'whatsapp']) {
+    try {
+      if (fs.existsSync(base) && fs.readdirSync(base).some((d) => d.indexOf('openclaw-' + id + '-') === 0)) {
+        want.push(id);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  if (!want.length) { log('no extra channel plugins present'); return; }
+  const r = oc(['plugins', 'enable'].concat(want));
+  if (r.ok) log('channel plugins enabled: ' + want.join(', '));
+  else warn('plugins enable failed: ' + r.out.slice(0, 300));
+}
+
 /* ---------------------------------------------------------------- channels */
 
 function applyChannels() {
@@ -122,13 +141,14 @@ function applyChannels() {
 /* ------------------------------------------------------------------- state */
 
 function writeStateFiles() {
-  const chans = process.env.SLU2_CHANNELS ? JSON.parse(process.env.SLU2_CHANNELS) : {};
+  let chans = {};
+  try { chans = process.env.SLU2_CHANNELS ? JSON.parse(process.env.SLU2_CHANNELS) : {}; } catch (e) { chans = {}; }
   const safe = {};
   for (const [k, v] of Object.entries(chans || {})) {
     const c = Object.assign({}, v);
     // Never write raw secrets to the dashboard-readable file.
     for (const secret of ['token', 'appToken', 'signingSecret', 'accessToken', 'refreshToken']) {
-      if (c[secret]) c[secret] = '«set»';
+      if (c[secret]) c[secret] = 'set';
     }
     c.connectedAt = new Date().toISOString();
     safe[k] = c;
@@ -149,6 +169,7 @@ function main() {
   log('onboarding agent ' + AGENT_ID + ' (state ' + STATE + ')');
   try { applySoul(); } catch (e) { warn('soul: ' + e.message); }
   try { applyGateway(); } catch (e) { warn('gateway: ' + e.message); }
+  try { enableChannelPlugins(); } catch (e) { warn('plugins: ' + e.message); }
   try { applyChannels(); } catch (e) { warn('channels: ' + e.message); }
   try { writeStateFiles(); } catch (e) { warn('state: ' + e.message); }
   log('onboarding complete');

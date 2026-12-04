@@ -1,11 +1,40 @@
-﻿#!/bin/bash
+#!/bin/sh
+# SLU2 agent entrypoint.
+#
+# 1. Seed the channel plugins baked into the image (Slack, WhatsApp) so the
+#    tenant's first start needs no network.
+# 2. Run onboarding once per tenant volume to apply that tenant's unique
+#    properties (SOUL.md, gateway identity, channels).
+# 3. Exec the OpenClaw gateway.
 set -e
 
-echo "[SLU2-Agent] Starting onboarding..."
-if [ ! -f /opt/openclaw/.onboarded ]; then
-  node /opt/openclaw/extensions/slu2-agent/onboard.js
-  touch /opt/openclaw/.onboarded
+STATE_DIR="${OPENCLAW_STATE_DIR:-${OPENCLAW_HOME:-/home/node}/.openclaw}"
+
+# 1. Channel plugins baked into the image.
+if [ -d /opt/slu2-plugins ]; then
+  mkdir -p "$STATE_DIR/plugins"
+  for p in /opt/slu2-plugins/*; do
+    [ -e "$p" ] || continue
+    name="$(basename "$p")"
+    if [ ! -e "$STATE_DIR/plugins/$name" ]; then
+      cp -a "$p" "$STATE_DIR/plugins/$name" 2>/dev/null || true
+    fi
+  done
 fi
 
-echo "[SLU2-Agent] Launching OpenClaw..."
-exec "$@"
+# 2. Onboarding, once per tenant volume.
+if [ ! -f "$STATE_DIR/.onboarded" ]; then
+  echo "[slu2-agent] running onboarding..."
+  node /opt/slu2-agent/onboard.js || echo "[slu2-agent] onboarding failed; continuing"
+  touch "$STATE_DIR/.onboarded" 2>/dev/null || true
+fi
+
+# 3. Gateway. If the caller passed a command, honour it.
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
+exec openclaw gateway run \
+  --bind "${OPENCLAW_BIND:-lan}" \
+  --tailscale off \
+  --port "${OPENCLAW_GATEWAY_PORT:-18789}"

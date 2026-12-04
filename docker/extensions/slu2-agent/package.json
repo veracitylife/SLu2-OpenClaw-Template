@@ -1,13 +1,13 @@
-﻿{
+{
   "name": "slu2-agent-extension",
-  "version": "1.0.0",
-  "description": "SLU2 custom extension for OpenClaw agent onboarding and channel management",
-  "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
+  "version": "2.0.0",
+  "description": "SLU2 per-tenant onboarding: applies SOUL.md, gateway identity and channel accounts at container start",
+  "main": "onboard.js",
+  "bin": {
+    "slu2-onboard": "onboard.js"
   },
-  "dependencies": {
-    "axios": "^1.6.0",
-    "dotenv": "^16.3.1"
-  }
+  "scripts": {
+    "start": "node onboard.js"
+  },
+  "private": true
 }

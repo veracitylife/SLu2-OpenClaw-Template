@@ -1,0 +1,23 @@
+[Unit]
+Description=SLU2 -> OpenClaw provisioning service
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/home/brewuser
+Environment=BIND=100.116.72.58
+Environment=PORT=8787
+Environment=OPENCLAW_IMAGE=ghcr.io/veracitylife/slu2-openclaw:latest
+Environment=OPENCLAW_NETWORK=slu2-agents
+Environment=OPENCLAW_GATEWAY_PORT=18789
+Environment=GHCR_USER=veracitylife
+Environment=GHCR_TOKEN_FILE=/home/brewuser/.openclaw/vault/ghcr-read-token
+ExecStart=/usr/bin/node /home/brewuser/.openclaw/slu2-provision/server.js
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/brewuser/.openclaw/slu2-provision/slu2-provision.log
+StandardError=append:/home/brewuser/.openclaw/slu2-provision/slu2-provision.log
+
+[Install]
+WantedBy=default.target

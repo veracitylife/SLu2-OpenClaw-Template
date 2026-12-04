@@ -22,7 +22,7 @@ RUN mkdir -p /opt/slu2-stage \
  && openclaw plugins install @openclaw/slack --accept-capabilities --force \
  && openclaw plugins install @openclaw/whatsapp --accept-capabilities --force \
  && mkdir -p /opt/slu2-plugins \
- && cp -a /opt/slu2-stage/.openclaw/npm /opt/slu2-plugins/npm \
+ && cp -a /opt/slu2-stage/.openclaw/extensions /opt/slu2-plugins/extensions \
  && rm -rf /opt/slu2-stage
 ENV OPENCLAW_HOME=/home/node
 ENV HOME=/home/node

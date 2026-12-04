@@ -11,13 +11,13 @@ set -e
 STATE_DIR="${OPENCLAW_STATE_DIR:-${OPENCLAW_HOME:-/home/node}/.openclaw}"
 
 # 1. Channel plugins baked into the image.
-if [ -d /opt/slu2-plugins/npm/projects ]; then
-  mkdir -p "$STATE_DIR/npm/projects"
-  for p in /opt/slu2-plugins/npm/projects/*; do
+if [ -d /opt/slu2-plugins/extensions ]; then
+  mkdir -p "$STATE_DIR/extensions"
+  for p in /opt/slu2-plugins/extensions/*; do
     [ -e "$p" ] || continue
     name="$(basename "$p")"
-    if [ ! -e "$STATE_DIR/npm/projects/$name" ]; then
-      cp -a "$p" "$STATE_DIR/npm/projects/$name" 2>/dev/null || true
+    if [ ! -e "$STATE_DIR/extensions/$name" ]; then
+      cp -a "$p" "$STATE_DIR/extensions/$name" 2>/dev/null || true
     fi
   done
 fi

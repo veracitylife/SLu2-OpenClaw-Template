@@ -94,11 +94,12 @@ function applyGateway() {
 
 // Enable the channel plugins baked into the image, when their files are present.
 function enableChannelPlugins() {
-  const base = path.join(STATE, 'npm', 'projects');
+  const bases = [path.join(STATE, 'extensions'), path.join(STATE, 'npm', 'projects')];
   const want = [];
   for (const id of ['slack', 'whatsapp']) {
     try {
-      if (fs.existsSync(base) && fs.readdirSync(base).some((d) => d.indexOf('openclaw-' + id + '-') === 0)) {
+      const found = bases.some((b) => { try { return fs.existsSync(b) && fs.readdirSync(b).some((d) => d === id || d.indexOf('openclaw-' + id + '-') === 0); } catch (err) { return false; } });
+      if (found) {
         want.push(id);
       }
     } catch (e) { /* ignore */ }

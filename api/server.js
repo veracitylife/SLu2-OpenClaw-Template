@@ -33,6 +33,26 @@ const authenticate = (req, res, next) => {
 // Health endpoint for smoke-test and monitoring
 app.get('/health', (req, res) => res.json({ ok: true, service: 'provisioning-api' }));
 
+// --- Plan resolution for Stripe-driven provisioning ---------------------------
+// Order: explicit price lookup_key, then the known SLU2 price -> plan map, then
+// 'standard'. Slugs are lowercased with separators stripped, so a lookup_key
+// like "Grand master" resolves to "grandmaster".
+// Price IDs verified against the live Stripe catalog on 2026-12-04
+// (see docs/STRIPE-PRICE-MAP.md). Update that map when prices change.
+const PLAN_BY_PRICE = {
+  'price_1UiUcJAKWhniBSYFzlu8HmHm': 'master',      // SEO Master Club Membership  $129.99
+  'price_1UiUfXAKWhniBSYFv6eNr3Ax': 'grandmaster', // SEO Grand Master Club       $155.99
+  'price_1UiUhcAKWhniBSYFvP2HYSAF': 'soke',        // SEO Soke Club               $184.49
+};
+function slugifyPlan(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function resolvePlan(price) {
+  const byLookup = slugifyPlan(price && price.lookup_key);
+  if (byLookup) return byLookup;
+  if (price && price.id && PLAN_BY_PRICE[price.id]) return PLAN_BY_PRICE[price.id];
+  return 'standard';
+}
 app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), (req, res) => {
   const sig = req.headers['stripe-signature'];
   let event;
@@ -46,7 +66,8 @@ app.post('/webhooks/stripe', express.raw({ type: 'application/json' }), (req, re
   // Handle only known events; log-and-ignore everything else
   if (event.type === 'invoice.paid') {
     const customerId = event.data.object.customer;
-    const plan = event.data.object.lines?.data[0]?.price?.lookup_key || 'standard';
+    const price = event.data.object.lines?.data[0]?.price || {};
+    const plan = resolvePlan(price);
     provisionAgent(customerId, plan);
   } else if (event.type === 'customer.subscription.deleted') {
     const customerId = event.data.object.customer;

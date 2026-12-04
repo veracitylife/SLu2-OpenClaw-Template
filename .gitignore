@@ -1,11 +1,11 @@
-# SLU2 OpenClaw template
+﻿# SLU2 OpenClaw template
 node_modules/
 .env
 *.pid
 volumes/
 relay-key.json
 *.bak
+*.bak-*
 __pycache__/
 
 docker.tgz
-
